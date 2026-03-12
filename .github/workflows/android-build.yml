@@ -1,4 +1,4 @@
-name: Android APK & Desktop JAR Build
+name: Android APK Build
 
 on:
   workflow_dispatch:
@@ -16,16 +16,14 @@ permissions:
 
 env:
   JAVA_VERSION: '17'
-  GLUONFX_PLUGIN_VERSION: '1.0.27'
-  JAVAFX_VERSION: '17.0.10'
   GAME_SUBMODULE: 'liliths-throne-chinese'
 
 jobs:
 
   # ============================================================
   # Job 1 (暂时停用): 应用汉化补丁，生成汉化后的 Java 源码
-  # 若需启用，取消下方所有注释并将 build-apk / build-jar 的
-  # needs 改回 [localize]，同时去掉各自的 if 条件。
+  # 若需启用，取消下方所有注释并将 build-apk 的
+  # needs 改回 [localize]，同时去掉 if 条件。
   # ============================================================
   # localize:
   #   name: 应用汉化
@@ -62,271 +60,10 @@ jobs:
   #         retention-days: 1
 
   # ============================================================
-  # Job 2: 使用 GluonFX 编译 Android 原生 APK
+  # Job 2: 编译 fat JAR，再用 d8 + aapt2 打包签名 Android APK
   # ============================================================
   build-apk:
-    name: 编译 Android APK (GluonFX)
-    runs-on: ubuntu-latest
-    # needs: [localize]  # 启用汉化 Job 后恢复此行
-    steps:
-      - name: Checkout repo (with submodules)
-        uses: actions/checkout@v4
-        with:
-          submodules: recursive
-          fetch-depth: 0
-
-      # 如果 localize job 已启用，下载汉化后的源码覆盖 submodule
-      # - name: Download localized source
-      #   uses: actions/download-artifact@v4
-      #   with:
-      #     name: localized-game-source
-      #     path: ${{ env.GAME_SUBMODULE }}/
-
-      - name: Set up GraalVM JDK ${{ env.JAVA_VERSION }}
-        uses: graalvm/setup-graalvm@v1
-        with:
-          java-version: ${{ env.JAVA_VERSION }}
-          distribution: 'graalvm'
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Accept Android SDK licenses
-        run: yes | sdkmanager --licenses || true
-
-      - name: Install required Android SDK packages
-        run: |
-          sdkmanager \
-            "platforms;android-33" \
-            "build-tools;33.0.0" \
-            "ndk;25.2.9519653"
-
-      - name: Cache Maven local repository
-        uses: actions/cache@v4
-        with:
-          path: ~/.m2/repository
-          key: ${{ runner.os }}-maven-android-${{ hashFiles('**/pom.xml') }}
-          restore-keys: |
-            ${{ runner.os }}-maven-android-
-            ${{ runner.os }}-maven-
-
-      # GluonFX Android 不支持 javafx-web（WebView），故移除该依赖
-      - name: Generate GluonFX Android pom.xml
-        working-directory: ${{ env.GAME_SUBMODULE }}
-        run: |
-          cat > pom-android.xml << 'POMEOF'
-          <?xml version="1.0" encoding="UTF-8"?>
-          <project xmlns="http://maven.apache.org/POM/4.0.0"
-                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-                   xsi:schemaLocation="http://maven.apache.org/POM/4.0.0
-                   http://maven.apache.org/xsd/maven-4.0.0.xsd">
-            <modelVersion>4.0.0</modelVersion>
-            <groupId>innoxia</groupId>
-            <artifactId>lilithsthrone</artifactId>
-            <packaging>jar</packaging>
-            <version>0.4.9.5</version>
-            <name>Lilith's Throne</name>
-
-            <properties>
-              <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-              <maven.compiler.release>17</maven.compiler.release>
-              <javafx.version>17.0.10</javafx.version>
-              <nashorn.version>15.4</nashorn.version>
-              <gluonfx.plugin.version>1.0.27</gluonfx.plugin.version>
-              <attach.version>4.0.22</attach.version>
-              <main.class>com.lilithsthrone.main.Main</main.class>
-              <gluonfx.target>host</gluonfx.target>
-            </properties>
-
-            <dependencies>
-              <!-- JavaFX (without javafx-web: not supported by GluonFX on Android) -->
-              <dependency>
-                <groupId>org.openjfx</groupId>
-                <artifactId>javafx-base</artifactId>
-                <version>${javafx.version}</version>
-              </dependency>
-              <dependency>
-                <groupId>org.openjfx</groupId>
-                <artifactId>javafx-fxml</artifactId>
-                <version>${javafx.version}</version>
-              </dependency>
-              <dependency>
-                <groupId>org.openjfx</groupId>
-                <artifactId>javafx-graphics</artifactId>
-                <version>${javafx.version}</version>
-              </dependency>
-              <dependency>
-                <groupId>org.openjfx</groupId>
-                <artifactId>javafx-controls</artifactId>
-                <version>${javafx.version}</version>
-              </dependency>
-              <dependency>
-                <groupId>org.openjfx</groupId>
-                <artifactId>javafx-media</artifactId>
-                <version>${javafx.version}</version>
-              </dependency>
-              <!-- Nashorn JavaScript engine -->
-              <dependency>
-                <groupId>org.openjdk.nashorn</groupId>
-                <artifactId>nashorn-core</artifactId>
-                <version>${nashorn.version}</version>
-              </dependency>
-              <!-- Gluon Attach: minimal mobile services -->
-              <dependency>
-                <groupId>com.gluonhq.attach</groupId>
-                <artifactId>display</artifactId>
-                <version>${attach.version}</version>
-              </dependency>
-              <dependency>
-                <groupId>com.gluonhq.attach</groupId>
-                <artifactId>lifecycle</artifactId>
-                <version>${attach.version}</version>
-              </dependency>
-              <dependency>
-                <groupId>com.gluonhq.attach</groupId>
-                <artifactId>storage</artifactId>
-                <version>${attach.version}</version>
-              </dependency>
-              <dependency>
-                <groupId>com.gluonhq.attach</groupId>
-                <artifactId>util</artifactId>
-                <version>${attach.version}</version>
-              </dependency>
-            </dependencies>
-
-            <build>
-              <sourceDirectory>src</sourceDirectory>
-              <resources>
-                <resource>
-                  <directory>src/com/lilithsthrone/res</directory>
-                  <targetPath>com/lilithsthrone/res</targetPath>
-                </resource>
-              </resources>
-              <plugins>
-                <plugin>
-                  <groupId>org.apache.maven.plugins</groupId>
-                  <artifactId>maven-compiler-plugin</artifactId>
-                  <version>3.10.1</version>
-                  <configuration>
-                    <release>17</release>
-                  </configuration>
-                </plugin>
-                <plugin>
-                  <groupId>com.gluonhq</groupId>
-                  <artifactId>gluonfx-maven-plugin</artifactId>
-                  <version>${gluonfx.plugin.version}</version>
-                  <configuration>
-                    <target>${gluonfx.target}</target>
-                    <mainClass>${main.class}</mainClass>
-                    <attachList>
-                      <list>display</list>
-                      <list>lifecycle</list>
-                      <list>storage</list>
-                    </attachList>
-                    <reflectionList>
-                      <list>com.lilithsthrone.main.Main</list>
-                      <list>com.lilithsthrone.Launcher</list>
-                    </reflectionList>
-                    <jniList>
-                      <list>com.lilithsthrone.main.Main</list>
-                    </jniList>
-                    <nativeImageArgs>
-                      <list>-J-Xmx8g</list>
-                      <list>--allow-incomplete-classpath</list>
-                      <list>--no-fallback</list>
-                    </nativeImageArgs>
-                  </configuration>
-                </plugin>
-              </plugins>
-            </build>
-
-            <profiles>
-              <profile>
-                <id>android</id>
-                <properties>
-                  <gluonfx.target>android</gluonfx.target>
-                </properties>
-                <dependencies>
-                  <dependency>
-                    <groupId>com.gluonhq.attach</groupId>
-                    <artifactId>display</artifactId>
-                    <version>${attach.version}</version>
-                    <classifier>android</classifier>
-                  </dependency>
-                  <dependency>
-                    <groupId>com.gluonhq.attach</groupId>
-                    <artifactId>lifecycle</artifactId>
-                    <version>${attach.version}</version>
-                    <classifier>android</classifier>
-                  </dependency>
-                  <dependency>
-                    <groupId>com.gluonhq.attach</groupId>
-                    <artifactId>storage</artifactId>
-                    <version>${attach.version}</version>
-                    <classifier>android</classifier>
-                  </dependency>
-                  <dependency>
-                    <groupId>com.gluonhq.attach</groupId>
-                    <artifactId>util</artifactId>
-                    <version>${attach.version}</version>
-                    <classifier>android</classifier>
-                  </dependency>
-                </dependencies>
-              </profile>
-            </profiles>
-
-            <repositories>
-              <repository>
-                <id>gluon-releases</id>
-                <url>https://nexus.gluonhq.com/nexus/content/repositories/releases/</url>
-              </repository>
-            </repositories>
-          </project>
-          POMEOF
-
-      - name: Build native Android APK with GluonFX
-        working-directory: ${{ env.GAME_SUBMODULE }}
-        env:
-          GRAALVM_HOME: ${{ env.JAVA_HOME }}
-          ANDROID_SDK_ROOT: ${{ env.ANDROID_HOME }}
-        run: |
-          mvn -f pom-android.xml -Pandroid \
-            gluonfx:compile gluonfx:link gluonfx:package \
-            -Dstyle.color=always \
-            2>&1 | tee ../build-android.log
-
-      - name: Find generated APK
-        id: find-apk
-        run: |
-          APK_PATH=$(find ${{ env.GAME_SUBMODULE }}/target/gluonfx -name "*.apk" -type f 2>/dev/null | head -1)
-          if [ -z "$APK_PATH" ]; then
-            APK_PATH=$(find ${{ env.GAME_SUBMODULE }}/target -name "*.apk" -type f 2>/dev/null | head -1)
-          fi
-          echo "apk_path=$APK_PATH" >> $GITHUB_OUTPUT
-          echo "APK found at: $APK_PATH"
-
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: LilithsThrone-Android-APK
-          path: |
-            ${{ env.GAME_SUBMODULE }}/target/gluonfx/**/*.apk
-            ${{ env.GAME_SUBMODULE }}/target/**/*.apk
-          if-no-files-found: warn
-
-      - name: Upload Android build log
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: android-build-log
-          path: build-android.log
-
-  # ============================================================
-  # Job 3: 编译桌面 JAR（保留原有流程）
-  # ============================================================
-  build-jar:
-    name: 编译桌面 JAR
+    name: 编译 Android APK
     runs-on: ubuntu-latest
     # needs: [localize]  # 启用汉化 Job 后恢复此行
     steps:
@@ -350,39 +87,155 @@ jobs:
           java-version: ${{ env.JAVA_VERSION }}
           cache: 'maven'
 
-      - name: Build desktop JAR
+      - name: Build fat JAR
         working-directory: ${{ env.GAME_SUBMODULE }}
         run: mvn package -Dstyle.color=always
 
-      - name: Upload desktop JAR artifact
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Accept Android SDK licenses
+        run: yes | sdkmanager --licenses || true
+
+      - name: Install Android build tools
+        run: sdkmanager "build-tools;34.0.0" "platforms;android-34"
+
+      - name: Convert JAR to DEX
+        run: |
+          BUILD_TOOLS="$ANDROID_HOME/build-tools/34.0.0"
+          JAR_FILE=$(find "${{ env.GAME_SUBMODULE }}/target" -name "*.jar" \
+            ! -name "*sources*" ! -name "*javadoc*" -type f | sort | tail -1)
+          echo "Converting JAR: $JAR_FILE"
+          mkdir -p dex-output
+          "$BUILD_TOOLS/d8" --release --min-api 21 \
+            --output dex-output/ "$JAR_FILE"
+          ls -la dex-output/
+
+      - name: Package and sign APK
+        run: |
+          BUILD_TOOLS="$ANDROID_HOME/build-tools/34.0.0"
+          ANDROID_JAR="$ANDROID_HOME/platforms/android-34/android.jar"
+
+          # Derive a human-readable version string from the triggering ref/tag
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            VERSION_NAME="${{ github.event.inputs.version_tag }}"
+          else
+            VERSION_NAME="${{ github.ref_name }}"
+          fi
+          : "${VERSION_NAME:=0.4.11.3}"   # fallback if empty
+
+          cat > AndroidManifest.xml << MANIFEST_EOF
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+              package="com.lilithsthrone"
+              android:versionCode="1"
+              android:versionName="${VERSION_NAME}">
+            <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="34"/>
+            <application android:label="Lilith's Throne">
+              <activity android:name="com.lilithsthrone.Launcher"
+                  android:exported="true">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN"/>
+                  <category android:name="android.intent.category.LAUNCHER"/>
+                </intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          MANIFEST_EOF
+
+          # Use aapt2 link to produce a binary-manifest APK shell
+          "$BUILD_TOOLS/aapt2" link \
+              --manifest AndroidManifest.xml \
+              -I "$ANDROID_JAR" \
+              -o unsigned-base.apk
+
+          # Add all DEX files (classes.dex, classes2.dex, …) to the APK
+          zip -j unsigned-base.apk dex-output/classes*.dex
+
+          # 4-byte alignment required before signing
+          "$BUILD_TOOLS/zipalign" -f -v 4 unsigned-base.apk aligned.apk
+
+          # Generate a debug keystore for signing
+          keytool -genkey -v \
+              -keystore debug.keystore \
+              -alias androiddebugkey \
+              -keyalg RSA -keysize 2048 \
+              -validity 10000 \
+              -storepass android \
+              -keypass android \
+              -dname "CN=Android Debug,O=Android,C=US"
+
+          # Sign the APK
+          "$BUILD_TOOLS/apksigner" sign \
+              --ks debug.keystore \
+              --ks-pass pass:android \
+              --key-pass pass:android \
+              --out "LilithsThrone-Android.apk" \
+              aligned.apk
+
+          echo "APK signed successfully:"
+          ls -la LilithsThrone-Android.apk
+
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: LilithsThrone-Desktop-JAR
-          path: "${{ env.GAME_SUBMODULE }}/target/Lilith's Throne (linux)/*.jar"
-          if-no-files-found: warn
+          name: LilithsThrone-Android-APK
+          path: LilithsThrone-Android.apk
+          if-no-files-found: error
 
   # ============================================================
-  # Job 4: 聚合 APK 和 JAR，发布 GitHub Release
+  # Job 3 (注释停用): 编译桌面 JAR
+  # ============================================================
+  # build-jar:
+  #   name: 编译桌面 JAR
+  #   runs-on: ubuntu-latest
+  #   # needs: [localize]  # 启用汉化 Job 后恢复此行
+  #   steps:
+  #     - name: Checkout repo (with submodules)
+  #       uses: actions/checkout@v4
+  #       with:
+  #         submodules: recursive
+  #         fetch-depth: 0
+  #
+  #     # 如果 localize job 已启用，下载汉化后的源码覆盖 submodule
+  #     # - name: Download localized source
+  #     #   uses: actions/download-artifact@v4
+  #     #   with:
+  #     #     name: localized-game-source
+  #     #     path: ${{ env.GAME_SUBMODULE }}/
+  #
+  #     - name: Set up JDK ${{ env.JAVA_VERSION }}
+  #       uses: actions/setup-java@v4
+  #       with:
+  #         distribution: 'temurin'
+  #         java-version: ${{ env.JAVA_VERSION }}
+  #         cache: 'maven'
+  #
+  #     - name: Build desktop JAR
+  #       working-directory: ${{ env.GAME_SUBMODULE }}
+  #       run: mvn package -Dstyle.color=always
+  #
+  #     - name: Upload desktop JAR artifact
+  #       uses: actions/upload-artifact@v4
+  #       with:
+  #         name: LilithsThrone-Desktop-JAR
+  #         path: "${{ env.GAME_SUBMODULE }}/target/Lilith's Throne (linux)/*.jar"
+  #         if-no-files-found: warn
+
+  # ============================================================
+  # Job 4: 发布 GitHub Release（仅依赖 APK）
   # ============================================================
   release:
     name: 发布 Release
     runs-on: ubuntu-latest
-    needs: [build-apk, build-jar]
-    if: always() && (needs.build-apk.result == 'success' || needs.build-jar.result == 'success')
+    needs: [build-apk]
+    if: needs.build-apk.result == 'success'
     steps:
       - name: Download APK artifact
-        if: needs.build-apk.result == 'success'
         uses: actions/download-artifact@v4
         with:
           name: LilithsThrone-Android-APK
           path: ./release-assets/apk/
-
-      - name: Download desktop JAR artifact
-        if: needs.build-jar.result == 'success'
-        uses: actions/download-artifact@v4
-        with:
-          name: LilithsThrone-Desktop-JAR
-          path: ./release-assets/jar/
 
       - name: Determine release tag
         id: version
@@ -405,20 +258,18 @@ jobs:
             ## Lilith's Throne 中文汉化版
 
             ### 包含内容
-            - 🤖 **Android APK** — 使用 GluonFX + GraalVM Native Image 编译（实验性）
-            - 💻 **Desktop JAR** — 标准 Java 桌面版（需安装 JDK 17）
+            - 🤖 **Android APK** — 由 desktop fat JAR 经 d8/aapt2 转换打包
 
             ### 使用说明
             - **Android**：下载 APK 直接安装，需开启「允许安装未知来源应用」
-            - **Desktop**：使用 `java -jar "Lilith's Throne-*.jar"` 运行
 
-            > ⚠️ Android 版为实验性质。游戏原生依赖 `javafx-web`（WebView），
-            > GluonFX Android 不支持此模块，已在 Android 版中移除，可能影响部分功能。
+            > ⚠️ **注意**：本 APK 是将桌面版 fat JAR 通过 `d8`/`aapt2` 转换生成的，
+            > **并非原生 Android 应用**。在设备上运行需要 JavaFX Android 运行时支持，
+            > 目前标准 Android 环境中可能无法直接启动。
           draft: false
           prerelease: true
           files: |
             ./release-assets/apk/**/*
-            ./release-assets/jar/**/*
           fail_on_unmatched_files: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
