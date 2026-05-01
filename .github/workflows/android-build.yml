@@ -75,7 +75,7 @@ jobs:
 
       # 如果 localize job 已启用，下载汉化后的源码覆盖 submodule
       # - name: Download localized source
-      #   uses: actions/download-artifact@v4
+      #   uses: actions/download-artifact@v8
       #   with:
       #     name: localized-game-source
       #     path: ${{ env.GAME_SUBMODULE }}/
@@ -199,7 +199,7 @@ jobs:
   #
   #     # 如果 localize job 已启用，下载汉化后的源码覆盖 submodule
   #     # - name: Download localized source
-  #     #   uses: actions/download-artifact@v4
+  #     #   uses: actions/download-artifact@v8
   #     #   with:
   #     #     name: localized-game-source
   #     #     path: ${{ env.GAME_SUBMODULE }}/
@@ -232,7 +232,7 @@ jobs:
     if: needs.build-apk.result == 'success'
     steps:
       - name: Download APK artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: LilithsThrone-Android-APK
           path: ./release-assets/apk/
