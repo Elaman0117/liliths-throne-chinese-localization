@@ -52,7 +52,7 @@ jobs:
         if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
         mkdir downloads
     - name: Download Dict
-      uses: actions/download-artifact@v4.1.2
+      uses: actions/download-artifact@v8
       with:
         name: "dict-latest"
         path: "./downloads"
@@ -107,7 +107,7 @@ jobs:
         if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
         mkdir downloads
     - name: Download Dict
-      uses: actions/download-artifact@v4.1.2
+      uses: actions/download-artifact@v8
       with:
         name: "dict-latest"
         path: "./downloads"
@@ -163,7 +163,7 @@ jobs:
         if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
         mkdir downloads
     - name: Download Dict
-      uses: actions/download-artifact@v4.1.2
+      uses: actions/download-artifact@v8
       with:
         name: "dict-latest"
         path: "./downloads"
@@ -218,7 +218,7 @@ jobs:
         if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
         mkdir downloads
     - name: Download Dict
-      uses: actions/download-artifact@v4.1.2
+      uses: actions/download-artifact@v8
       with:
         name: "dict-latest"
         path: "./downloads"
@@ -274,7 +274,7 @@ jobs:
         if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
         mkdir downloads
     - name: Download Dict
-      uses: actions/download-artifact@v4.1.2
+      uses: actions/download-artifact@v8
       with:
         name: "dict-latest"
         path: "./downloads"
@@ -349,7 +349,7 @@ jobs:
         if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
         mkdir downloads
     - name: Download Dict
-      uses: actions/download-artifact@v4.1.2
+      uses: actions/download-artifact@v8
       with:
         name: "dict-latest"
         path: "./downloads"
@@ -416,7 +416,7 @@ jobs:
         if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
         mkdir downloads
     - name: Download Dict
-      uses: actions/download-artifact@v4.1.2
+      uses: actions/download-artifact@v8
       with:
         name: "dict-latest"
         path: "./downloads"
@@ -443,7 +443,7 @@ jobs:
     steps:
     - uses: actions/checkout@v4.1.1
     - name: Download release built
-      uses: actions/download-artifact@v4.1.2
+      uses: actions/download-artifact@v8
       with:
         pattern: liliths-throne-*
         merge-multiple: true
